@@ -2,21 +2,38 @@
 
 **ORBIT AI** is a modular, production-oriented multi-agent AI system built with **FastAPI**, **LangGraph**, **LangChain**, **Groq**, **Hugging Face**, **ChromaDB**, **PostgreSQL**, **Model Context Protocol (MCP)**, and **Streamlit**.
 
-Originally transformed from standalone AI engineering course scripts (preserved under `legacy_course_code/`), ORBIT cleanly separates API gateway routes, intelligent input classification/planning, hybrid RAG document intelligence, tool-using specialist agents, supervisor orchestration, dual-layer persistence, configurable reliability middleware, autonomous article writing/revision, MCP servers/clients, and a decoupled Streamlit UI.
+Originally transformed from standalone AI engineering course scripts (preserved under `legacy_course_code/`), ORBIT cleanly separates API gateway routes, intelligent input classification/planning, hybrid RAG document intelligence, tool-using specialist agents, supervisor orchestration, dual-layer persistence, configurable reliability middleware, autonomous article writing/revision, MCP servers/clients, external service Connectors, and a unified ChatGPT-style Streamlit UI.
+
+---
+
+## Interface Preview
+
+### Unified ChatGPT-Style Assistant & Thinking Effort Selector
+![ORBIT Chat Interface](docs/assets/orbit-chat-ui.png)
+
+### Persistent Profile, Model Quotas & Token Telemetry
+![ORBIT Profile & API Usage](docs/assets/orbit-profile-usage.png)
+
+### Connected Apps & Services (Gmail, Calendar, Drive, GitHub, Notion)
+![ORBIT Connected Apps & Services](docs/assets/orbit-connectors.jpg)
 
 ---
 
 ## Core Capabilities
 
-1. **Intelligent Conversational Assistant**: Streaming SSE and multi-turn sessions with `tiktoken`-based token accounting, cost estimation, sliding window trimming, and rolling summarization (`backend/services/conversation_manager.py`).
-2. **Input Classification & Task Planning**: Dedicated Hugging Face NLI sentiment polarity (`SentimentClassifier`), zero-shot intent & topic classification (`IntentAndTopicClassifier`) with Groq LLM fallback, and Pydantic-validated `TaskPlan` extraction (`StructuredTaskPlanner`).
-3. **Hybrid RAG Document Intelligence**: PDF/TXT/MD ingestion (`pypdf`), Hugging Face Fast Tokenizer chunking (`all-MiniLM-L6-v2` aligned), dense ChromaDB + BM25 RRF + `ms-marco-MiniLM-L-6-v2` CrossEncoder reranking + MMR diversity, strict `user_id` isolation, and untrusted-context XML fencing (`backend/rag/`).
-4. **Specialist Tool-Using Agents**: `KnowledgeAgent`, `ResearchAgent` (Tavily + SSRF-safe page extraction), `ActionAgent` (tasks, relative dates, approval-gated email drafts), and `ContentAgent` returning uniform `AgentResult` schemas (`backend/agents/`).
-5. **LangGraph Multi-Agent Orchestrator**: Dynamic `SupervisorAgent` supporting sequential and parallel `Send` delegation, `interrupt()` human approval checkpoints (`Command(resume=...)`), error recovery, and `ArticleWritingWorkflow` (`Research -> Writer -> Reviewer -> Revision`) (`backend/graphs/`).
-6. **Dual-Layer Persistence & Memory**: LangGraph `PostgresSaver` / `InMemorySaver` thread checkpoints paired with a separate semantic `LongTermMemoryManager` in PostgreSQL (`backend/database/postgres.py`, `backend/memory/`).
-7. **Middleware & Reliability Engine**: Validation, safety/prompt-injection checks, token budgets, execution timeouts, retries, model fallbacks, summarization, and telemetry (`backend/middleware/`).
-8. **Model Context Protocol (MCP)**: Official `mcp>=2.0.0` stdio/in-process `MCPServer`s (`mcp_servers/knowledge_server.py`, `research_server.py`, `task_server.py`) connected via permission-checked, JSON-Schema-validated `ORBITMCPClient`.
-9. **Streamlit Command Center**: Thin presentation workspace (`frontend/streamlit_app.py`) communicating strictly over HTTP/SSE (`frontend/api_client.py`).
+1. **Dynamic Effort & Query-Type Cost Routing (`backend/core/model_router.py`)**:
+   - ChatGPT-style **Thinking Effort** selector (`Auto`, `Fast`, `Balanced`, `Deep`) plus per-query-type token, iteration, and retrieval budgets across `chat`, `memory_recall`, `task_action`, `knowledge_rag`, `web_research`, `content_creation`, and `multi_step`.
+   - Routes routine queries to fast/economical models (`openai/gpt-oss-20b`) and escalates complex analyses, multi-step workflows, and long technical writing to `openai/gpt-oss-120b`, with automatic fallback.
+2. **Intelligent Conversational Assistant (`backend/services/conversation_manager.py`)**: Streaming SSE and multi-turn sessions with `tiktoken`-based token accounting, cost estimation, sliding window trimming, and rolling summarization.
+3. **Input Classification & Task Planning (`backend/classifiers/`)**: Dedicated Hugging Face NLI sentiment polarity (`SentimentClassifier`), zero-shot intent & topic classification (`IntentAndTopicClassifier`) with fast greeting shortcuts and Groq LLM fallback, and Pydantic-validated `TaskPlan` extraction (`StructuredTaskPlanner`).
+4. **Hybrid RAG Document Intelligence (`backend/rag/`)**: Multi-document PDF/TXT/MD ingestion (`pypdf`), fast Hugging Face tokenizer chunking (`all-MiniLM-L6-v2` aligned), dense ChromaDB + BM25 RRF + `ms-marco-MiniLM-L-6-v2` CrossEncoder reranking + MMR diversity, strict `user_id` isolation, and untrusted-context XML fencing.
+5. **Specialist Tool-Using Agents (`backend/agents/`)**: `KnowledgeAgent`, `ResearchAgent` (Tavily + SSRF-safe page extraction), `ActionAgent` (tasks, relative dates, approval-gated drafts & connector actions), and `ContentAgent` returning uniform `AgentResult` schemas.
+6. **LangGraph Multi-Agent Orchestrator (`backend/graphs/`)**: Dynamic `SupervisorAgent` supporting sequential and parallel `Send` delegation, `interrupt()` human approval checkpoints (`Command(resume=...)`), humanized NLP error recovery, and `ArticleWritingWorkflow` (`Research -> Writer -> Reviewer -> Revision`).
+7. **Dual-Layer Persistence & Telemetry (`backend/database/`, `backend/memory/`, `backend/middleware/`)**: PostgreSQL persistence for LangGraph thread checkpoints (`PostgresSaver`), long-term semantic user memories (`PostgresStore` + `orbit_long_term_memories`), intent-derived chat thread titles (`orbit_chat_threads`), execution/token usage metrics (`orbit_execution_metrics`), and external connector configs (`orbit_connectors`).
+8. **Model Context Protocol (MCP) & External Connectors (`mcp_servers/`, `backend/connectors/`)**:
+   - Official `mcp>=2.0.0` stdio/in-process `MCPServer`s (`knowledge_server.py`, `research_server.py`, `task_server.py`, `connectors_server.py`) accessed via permission-checked, JSON-Schema-validated `ORBITMCPClient`.
+   - Built-in ChatGPT-style **Connectors** for **Gmail** (IMAP/SMTP App Password or OAuth), **Google Calendar**, **Google Drive**, **GitHub**, and **Notion** with masked credentials, live connection verification, On/Off toggles, and mandatory human approval before external writes.
+9. **Unified Streamlit UI (`app.py`, `frontend/streamlit_app.py`)**: Thin presentation workspace communicating strictly over HTTP/SSE (`frontend/api_client.py`) with zero `backend.*` imports, paired with a root `app.py` entrypoint for one-command local launch or direct Streamlit Cloud deployment.
 
 ---
 
@@ -48,7 +65,7 @@ C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m stream
 C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe scripts/run_evaluation.py
 
 # Test suites
-C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m pytest tests/test_evaluation.py tests/test_integration_e2e.py -v
+C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m pytest tests/test_connectors.py tests/test_mcp.py tests/test_ui_and_api.py tests/test_middleware.py -v
 ```
 
 ---
