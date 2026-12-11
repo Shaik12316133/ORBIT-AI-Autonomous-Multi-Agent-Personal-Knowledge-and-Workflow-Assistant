@@ -30,7 +30,7 @@ def create_knowledge_mcp_server(
             from backend.rag.vectorstore import KnowledgeVectorStore
 
             resolved = settings or get_settings()
-            chroma_dir = os.environ.get("ORBIT_CHROMA_DIR") or resolved.orbit_chroma_dir
+            chroma_dir = os.environ.get("ORBIT_CHROMA_DIR")
             collection = (
                 os.environ.get("ORBIT_CHROMA_COLLECTION")
                 or resolved.orbit_chroma_collection

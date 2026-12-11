@@ -100,10 +100,12 @@ def get_embedding_service() -> EmbeddingService:
 
 @lru_cache(maxsize=1)
 def get_vectorstore() -> KnowledgeVectorStore:
-    """Provide a cached KnowledgeVectorStore singleton."""
+    """Provide a cached KnowledgeVectorStore singleton (Neon pgvector when Postgres active, else Chroma)."""
+    db_mgr = get_universal_state_memory().db_manager
     return KnowledgeVectorStore(
         embedding_service=get_embedding_service(),
         settings=get_settings(),
+        db_manager=db_mgr,
     )
 
 

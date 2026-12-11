@@ -81,6 +81,48 @@ _SCHEMA_STATEMENTS = (
 )
 
 
+_PGVECTOR_SCHEMA_STATEMENTS = (
+    "CREATE EXTENSION IF NOT EXISTS vector",
+    """
+    CREATE TABLE IF NOT EXISTS orbit_documents (
+        user_id TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        file_type TEXT NOT NULL,
+        page_count INTEGER NOT NULL DEFAULT 1,
+        chunk_count INTEGER NOT NULL DEFAULT 0,
+        content_sha256 TEXT NOT NULL,
+        metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, doc_id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS orbit_document_chunks (
+        chunk_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        page INTEGER NOT NULL DEFAULT 1,
+        chunk_index INTEGER NOT NULL DEFAULT 0,
+        content TEXT NOT NULL,
+        metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        embedding vector(384) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_orbit_doc_chunks_user_doc
+        ON orbit_document_chunks (user_id, doc_id)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_orbit_doc_chunks_hnsw
+        ON orbit_document_chunks USING hnsw (embedding vector_cosine_ops)
+    """,
+)
+
+
 class PostgresDatabaseManager:
     """Manages a PostgreSQL ConnectionPool and initializes ORBIT tables."""
 
@@ -103,6 +145,7 @@ class PostgresDatabaseManager:
         self._lock = RLock()
         self._pool: ConnectionPool | None = None
         self._initialized = False
+        self._pgvector_initialized = False
 
     def get_pool(self) -> ConnectionPool:
         """Lazily open and return the PostgreSQL ConnectionPool."""
@@ -128,6 +171,18 @@ class PostgresDatabaseManager:
                     conn.execute(stmt)
             self._initialized = True
             logger.info("Verified ORBIT PostgreSQL application tables.")
+
+    def ensure_pgvector_schema(self) -> None:
+        """Enable pgvector and initialize document & vector tables in PostgreSQL/Neon."""
+        with self._lock:
+            if self._pgvector_initialized:
+                return
+            pool = self.get_pool()
+            with pool.connection() as conn:
+                for stmt in _PGVECTOR_SCHEMA_STATEMENTS:
+                    conn.execute(stmt)
+            self._pgvector_initialized = True
+            logger.info("Verified ORBIT Neon pgvector tables and HNSW index.")
 
     def health_check(self) -> bool:
         """Verify live PostgreSQL connectivity."""

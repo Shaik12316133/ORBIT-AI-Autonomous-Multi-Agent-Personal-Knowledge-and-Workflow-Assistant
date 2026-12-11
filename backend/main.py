@@ -14,6 +14,7 @@ from backend.api.dependencies import (
     get_multi_agent_workflow,
     get_mvp_orchestrator,
     get_universal_state_memory,
+    get_vectorstore,
 )
 from backend.api.routes.agents import router as agents_router
 from backend.api.routes.chat import router as chat_router
@@ -63,6 +64,7 @@ async def lifespan(_: FastAPI):
     get_mcp_client.cache_clear()
     get_middleware_pipeline.cache_clear()
     get_universal_state_memory.cache_clear()
+    get_vectorstore.cache_clear()
     get_multi_agent_workflow.cache_clear()
     get_mvp_orchestrator.cache_clear()
     logger.info("Shutting down %s", settings.orbit_app_name)

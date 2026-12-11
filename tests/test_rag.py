@@ -259,3 +259,91 @@ def test_mvp_orchestrator_routes_knowledge_rag_pipeline(tmp_path: Path) -> None:
     assert res.active_route == "knowledge"
     assert "knowledge_pipeline" in res.pipeline_trace
     assert "approval" in res.final_response.lower()
+
+
+def test_neon_pgvector_persists_documents_and_survives_restarts() -> None:
+    from uuid import uuid4
+
+    from backend.database.postgres import PostgresDatabaseManager
+
+    settings = get_settings()
+    if settings.orbit_persistence_backend != "postgres" or settings.database_url is None:
+        pytest.skip("PostgreSQL / Neon not configured in environment.")
+
+    uid = f"pgvec_user_{uuid4().hex[:8]}"
+    emb = EmbeddingService(settings)
+    doc_id = ""
+    db1 = PostgresDatabaseManager(settings=settings)
+    try:
+        vs1 = KnowledgeVectorStore(
+            embedding_service=emb,
+            settings=settings,
+            db_manager=db1,
+        )
+        assert vs1.backend_name == "pgvector"
+        rag1 = RAGService(settings=settings, embedding_service=emb, vectorstore=vs1)
+        ingested = rag1.ingest_text(
+            IngestTextRequest(
+                user_id=uid,
+                filename="cloud_rebuild_spec.md",
+                content=(
+                    "ORBIT Cloud Persistence Spec: All uploaded PDF chunks and 384-dimensional "
+                    "MiniLM embeddings are stored in Neon pgvector so documents survive container rebuilds."
+                ),
+            )
+        )
+        doc_id = ingested.document.doc_id
+        assert ingested.chunks_indexed >= 1
+    finally:
+        db1.close()
+
+    # Simulate container rebuild / restart with a fresh PostgresDatabaseManager & KnowledgeVectorStore
+    db2 = PostgresDatabaseManager(settings=settings)
+    try:
+        vs2 = KnowledgeVectorStore(
+            embedding_service=emb,
+            settings=settings,
+            db_manager=db2,
+        )
+        rag2 = RAGService(settings=settings, embedding_service=emb, vectorstore=vs2)
+
+        docs = rag2.list_documents(uid)
+        assert len(docs) == 1
+        assert docs[0].filename == "cloud_rebuild_spec.md"
+
+        # Strict cross-user isolation check
+        assert rag2.list_documents("other_pgvec_user") == []
+        assert (
+            rag2.semantic_search(
+                RAGSearchRequest(user_id="other_pgvec_user", query="Neon pgvector")
+            )
+            == []
+        )
+
+        # Hybrid pgvector + BM25 + CrossEncoder search works cleanly across restarts
+        hits = rag2.semantic_search(
+            RAGSearchRequest(
+                user_id=uid,
+                query="Where are uploaded PDF chunks stored across container rebuilds?",
+                top_k=2,
+                min_similarity=0.1,
+            )
+        )
+        assert len(hits) >= 1
+        assert "pgvector" in hits[0].content.lower()
+
+        deleted = rag2.delete_document(uid, doc_id)
+        assert deleted.doc_id == doc_id
+        assert rag2.list_documents(uid) == []
+    finally:
+        try:
+            if doc_id:
+                with db2.get_pool().connection() as conn:
+                    conn.execute(
+                        "DELETE FROM orbit_document_chunks WHERE user_id = %s", (uid,)
+                    )
+                    conn.execute(
+                        "DELETE FROM orbit_documents WHERE user_id = %s", (uid,)
+                    )
+        finally:
+            db2.close()

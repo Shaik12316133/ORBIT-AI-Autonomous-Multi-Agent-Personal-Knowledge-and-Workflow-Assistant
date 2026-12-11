@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     orbit_mcp_require_approval_for_mutations: bool = False
 
     # Phase 4: Embeddings & RAG Knowledge Engine controls
+    orbit_rag_backend: Literal["auto", "chroma", "pgvector"] = "auto"
     orbit_embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     orbit_chroma_dir: str = str(PROJECT_ROOT / "data" / "chroma")
     orbit_documents_dir: str = str(PROJECT_ROOT / "data" / "documents")
