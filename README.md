@@ -53,8 +53,6 @@ This repo includes [`render.yaml`](render.yaml), [`Dockerfile`](Dockerfile), and
   - **Health Check Path:** `/_stcore/health`
 - Add `GROQ_API_KEY`, optional `TAVILY_API_KEY`, `HF_TOKEN`, and cloud `DATABASE_URL` (e.g., Neon PostgreSQL with `pgvector`) in Render **Environment Variables** (falls back to in-memory persistence if `DATABASE_URL` is omitted).
 
-```
-
 ---
 
 ## Documentation
