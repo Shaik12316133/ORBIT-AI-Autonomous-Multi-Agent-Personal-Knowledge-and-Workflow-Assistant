@@ -1,8 +1,8 @@
-"""ORBIT AI — Unified Dynamic Chat Interface.
+"""ORBIT AI — Gemini-Style Unified AI Workspace.
 
 Runs purely as a thin presentation layer talking to FastAPI via OrbitAPIClient.
 All routing (RAG over uploaded documents, web research, article writing, task/email
-automation, and memory recall) happens dynamically behind the scenes—just like ChatGPT.
+automation, memory recall, and external connectors) happens dynamically behind the scenes.
 """
 
 from __future__ import annotations
@@ -38,6 +38,8 @@ def _init_state() -> None:
         "pending_approval": None,
         "indexed_upload_keys": set(),
         "reasoning_effort": "auto",
+        "show_chat_search": False,
+        "chat_search_query": "",
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -80,149 +82,263 @@ def _auto_ingest_files(client: OrbitAPIClient, uid: str, uploaded_files: list[An
     return ingested_names
 
 
-def _render_sidebar(client: OrbitAPIClient) -> None:
-    uid = st.session_state["user_id"]
-    sidebar_client = _client(timeout_seconds=5.0)
-    threads, threads_err = _safe(sidebar_client.list_threads, uid)
-    backend_reachable = threads_err is None
+def _inject_gemini_theme(*, is_empty: bool) -> None:
+    """Apply Gemini-inspired midnight canvas, sleek sidebar nav, and pill composer styling."""
+    hero_spacing = (
+        """
+        .block-container {
+            padding-top: 1.5rem !important;
+            padding-bottom: 2.5rem !important;
+            max-width: 820px !important;
+        }
+        .orbit-hero-wrap {
+            margin-top: 9vh;
+            margin-bottom: 1.4rem;
+            text-align: center;
+        }
+        """
+        if is_empty
+        else """
+        .block-container {
+            padding-top: 1.2rem !important;
+            padding-bottom: 5.5rem !important;
+            max-width: 820px !important;
+        }
+        """
+    )
 
-    with st.sidebar:
-        st.markdown("## ORBIT")
+    st.markdown(
+        f"""
+        <style>
+        /* Deep midnight Gemini radial background */
+        .stApp {{
+            background: radial-gradient(ellipse 85% 60% at 52% 42%, #111936 0%, #0d101c 56%, #0a0c12 100%) !important;
+            color: #e8eaed;
+        }}
+        header[data-testid="stHeader"] {{
+            background: transparent !important;
+        }}
 
-        if st.button("＋ New chat", use_container_width=True, type="primary"):
-            st.session_state["active_session_id"] = f"chat_{uuid4().hex[:8]}"
-            st.session_state["messages"] = []
-            st.session_state["pending_approval"] = None
-            st.rerun()
+        /* Gemini charcoal left sidebar */
+        section[data-testid="stSidebar"] {{
+            background-color: #1b1c1f !important;
+            border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+        }}
+        section[data-testid="stSidebar"] .block-container {{
+            padding-top: 0.9rem !important;
+            padding-bottom: 0.8rem !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"] {{
+            background: transparent !important;
+            border: none !important;
+            border-radius: 999px !important;
+            color: #d7dbe2 !important;
+            justify-content: flex-start !important;
+            text-align: left !important;
+            padding: 0.42rem 0.85rem !important;
+            font-size: 0.91rem !important;
+            transition: background 0.15s ease;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"]:hover {{
+            background: rgba(255, 255, 255, 0.08) !important;
+            color: #ffffff !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stPopover"] > div > button {{
+            background: transparent !important;
+            border: none !important;
+            border-radius: 999px !important;
+            color: #d7dbe2 !important;
+            justify-content: flex-start !important;
+            padding: 0.42rem 0.85rem !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stPopover"] > div > button:hover {{
+            background: rgba(255, 255, 255, 0.08) !important;
+        }}
 
-        # Subtle compact drawers so files, tasks, and memories stay accessible without manual workspace switching
-        p_files, p_tasks, p_mem = st.columns(3)
+        /* Top selector pill */
+        div[data-testid="stSelectbox"] > div > div {{
+            background-color: rgba(28, 31, 43, 0.85) !important;
+            border: 1px solid rgba(255, 255, 255, 0.10) !important;
+            border-radius: 999px !important;
+            color: #e8eaed !important;
+            min-height: 36px !important;
+        }}
 
-        with p_files.popover("Files", use_container_width=True):
-            st.markdown("#### Your Documents")
-            st.caption("Upload PDF, TXT, or Markdown files — ORBIT indexes and queries them automatically.")
-            sidebar_uploads = st.file_uploader(
-                "Upload files",
-                type=["pdf", "txt", "md"],
-                accept_multiple_files=True,
-                label_visibility="collapsed",
-                key="sidebar_auto_uploader",
-            )
-            if sidebar_uploads and backend_reachable:
-                newly = _auto_ingest_files(client, uid, list(sidebar_uploads))
-                if newly:
-                    st.success(f"Ready: {', '.join(newly)}")
+        /* Quick starter pills */
+        div[data-testid="stHorizontalBlock"] button[kind="secondary"] {{
+            background: rgba(255, 255, 255, 0.05) !important;
+            border: 1px solid rgba(255, 255, 255, 0.09) !important;
+            border-radius: 999px !important;
+            color: #dce1ea !important;
+            font-size: 0.88rem !important;
+        }}
+        div[data-testid="stHorizontalBlock"] button[kind="secondary"]:hover {{
+            background: rgba(138, 180, 248, 0.14) !important;
+            border-color: rgba(138, 180, 248, 0.35) !important;
+            color: #ffffff !important;
+        }}
 
-            docs, _ = (
-                _safe(sidebar_client.list_documents, uid)
-                if backend_reachable
-                else (None, None)
-            )
-            if docs:
-                for doc in docs:
-                    dc1, dc2 = st.columns([4, 1])
-                    dc1.write(f"📄 {doc['filename']}")
-                    if dc2.button("✕", key=f"rm_doc_{doc['doc_id']}"):
-                        _safe(client.delete_document, uid, doc["doc_id"])
-                        st.rerun()
-            else:
-                st.caption("No uploaded documents yet.")
+        /* Pill-shaped Gemini chat input */
+        [data-testid="stChatInput"] > div {{
+            background-color: #1e2026 !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            border-radius: 26px !important;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.38) !important;
+        }}
+        [data-testid="stBottom"] {{
+            background: transparent !important;
+        }}
 
-        with p_tasks.popover("Tasks", use_container_width=True):
-            st.markdown("#### Tasks & Drafts")
-            action_state, _ = (
-                _safe(sidebar_client.get_action_state, uid)
-                if backend_reachable
-                else (None, None)
-            )
-            tasks = (action_state or {}).get("tasks", [])
-            drafts = (action_state or {}).get("email_drafts", [])
-            if tasks:
-                for t in tasks:
-                    tc1, tc2 = st.columns([4, 2])
-                    done_mark = "✓ " if t["status"] == "completed" else ""
-                    tc1.write(f"{done_mark}{t['title']}")
-                    if t["status"] != "completed" and tc2.button("Done", key=f"done_{t['task_id']}"):
-                        _safe(
-                            client.update_task_status,
-                            user_id=uid,
-                            task_id=t["task_id"],
-                            status="completed",
-                        )
-                        st.rerun()
-            else:
-                st.caption("No tasks yet. Ask ORBIT in chat to create reminders.")
+        .orbit-emblem {{
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #8ab4f8 0%, #4c8bf5 55%, #1d356e 100%);
+            box-shadow: 0 0 36px rgba(76, 139, 245, 0.45);
+            font-size: 1.55rem;
+            color: #ffffff;
+            margin-bottom: 0.9rem;
+        }}
+        .orbit-hero-title {{
+            font-size: 2.05rem;
+            font-weight: 500;
+            letter-spacing: -0.02em;
+            color: #f1f3f4;
+            margin: 0 0 0.45rem 0;
+        }}
+        .orbit-hero-sub {{
+            font-size: 0.96rem;
+            color: #9aa0a6;
+            margin: 0 auto 1.2rem auto;
+            max-width: 560px;
+        }}
+        .orbit-section-label {{
+            font-size: 0.76rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            color: #9aa0a6;
+            padding: 0.2rem 0.6rem;
+            margin-top: 0.3rem;
+        }}
+        {hero_spacing}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
-            if drafts:
-                st.divider()
-                st.markdown("**Recent Drafts**")
-                for d in drafts[:5]:
-                    st.caption(f"To: {d['recipient']} — {d['subject']} ({d['status']})")
 
-        with p_mem.popover("Memory", use_container_width=True):
-            st.markdown("#### Remembered Context")
-            st.caption("Automatically learned from your conversations.")
-            memories, _ = (
-                _safe(sidebar_client.list_memories, uid)
-                if backend_reachable
-                else (None, None)
-            )
-            if memories:
-                for mem in memories[:15]:
-                    mc1, mc2 = st.columns([4, 1])
-                    mc1.write(f"• {mem['content']}")
-                    if mc2.button("✕", key=f"rm_mem_{mem['memory_id']}"):
-                        _safe(client.delete_memory, uid, mem["memory_id"])
-                        st.rerun()
-            else:
-                st.caption("Nothing saved yet.")
+# ------------------------------------------------------------------
+# Clean Gemini-style Modal Dialogs for Library, Tasks, Memory, Connectors, MCP & Usage
+# ------------------------------------------------------------------
+@st.dialog("Library — Documents & Knowledge Base", width="large")
+def _open_library_dialog(client: OrbitAPIClient, uid: str) -> None:
+    st.caption("Upload PDF, TXT, or Markdown files — ORBIT indexes them in cloud/vector memory automatically.")
+    uploads = st.file_uploader(
+        "Upload documents",
+        type=["pdf", "txt", "md"],
+        accept_multiple_files=True,
+        label_visibility="collapsed",
+        key="lib_modal_uploader",
+    )
+    if uploads:
+        newly = _auto_ingest_files(client, uid, list(uploads))
+        if newly:
+            st.success(f"Indexed: {', '.join(newly)}")
 
-        st.divider()
-        st.caption("Recent chats")
-        if threads:
-            for thread in threads[:20]:
-                sid = thread["session_id"]
-                raw_title = (thread.get("title") or sid).strip()
-                title = raw_title[:28] + ("…" if len(raw_title) > 28 else "")
-                is_current = sid == st.session_state["active_session_id"]
+    docs, err = _safe(client.list_documents, uid)
+    if err:
+        st.info("Connect the backend service to browse and manage uploaded documents.")
+        return
+    st.divider()
+    if docs:
+        for doc in docs:
+            with st.container(border=True):
                 c1, c2 = st.columns([5, 1])
-                if c1.button(
-                    f"{'▸ ' if is_current else ''}{title}",
-                    key=f"chat_hist_{sid}",
-                    use_container_width=True,
-                ):
-                    st.session_state["active_session_id"] = sid
-                    st.session_state["pending_approval"] = None
-                    _safe(client.switch_thread, uid, sid)
-                    hist, _ = _safe(client.get_thread_messages, uid, sid)
-                    if hist and isinstance(hist.get("messages"), list):
-                        st.session_state["messages"] = [
-                            {
-                                "role": "assistant"
-                                if m.get("role") == "ai"
-                                else "user",
-                                "content": m.get("content", ""),
-                                "sources": [],
-                            }
-                            for m in hist["messages"]
-                            if m.get("role") in {"human", "user", "ai", "assistant"}
-                            and str(m.get("content", "")).strip()
-                        ]
+                c1.markdown(f"**📄 {doc['filename']}**")
+                c1.caption(
+                    f"Type: {str(doc.get('file_type', '')).upper()} · Pages: {doc.get('page_count', 1)} · Chunks: {doc.get('chunk_count', 0)}"
+                )
+                if c2.button("Delete", key=f"lib_rm_{doc['doc_id']}", width="stretch"):
+                    _safe(client.delete_document, uid, doc["doc_id"])
                     st.rerun()
-                if c2.button("✕", key=f"del_chat_{sid}"):
-                    _safe(client.delete_thread, uid, sid)
-                    if is_current:
-                        st.session_state["active_session_id"] = f"chat_{uuid4().hex[:8]}"
-                        st.session_state["messages"] = []
-                    st.rerun()
-        else:
-            st.caption("Your conversations will appear here.")
+    else:
+        st.caption("No uploaded documents yet. Drop a file here or directly in the chat bar.")
 
+
+@st.dialog("Scheduled & Tasks", width="large")
+def _open_tasks_dialog(client: OrbitAPIClient, uid: str) -> None:
+    action_state, err = _safe(client.get_action_state, uid)
+    if err:
+        st.info("Connect the backend service to inspect tasks and email drafts.")
+        return
+
+    tasks = (action_state or {}).get("tasks", [])
+    drafts = (action_state or {}).get("email_drafts", [])
+    st.markdown("#### Action Items & Reminders")
+    if tasks:
+        for t in tasks:
+            with st.container(border=True):
+                tc1, tc2 = st.columns([5, 1.5])
+                done_mark = "✅ " if t["status"] == "completed" else "🕒 "
+                tc1.markdown(f"**{done_mark}{t['title']}**")
+                due = t.get("due_date") or "No due date"
+                tc1.caption(f"Priority: {t.get('priority', 'medium')} · Due: {due} · Status: {t['status']}")
+                if t["status"] != "completed" and tc2.button("Complete", key=f"dlg_done_{t['task_id']}", width="stretch"):
+                    _safe(
+                        client.update_task_status,
+                        user_id=uid,
+                        task_id=t["task_id"],
+                        status="completed",
+                    )
+                    st.rerun()
+    else:
+        st.caption("No tasks yet. Ask ORBIT in chat to schedule a reminder or task.")
+
+    if drafts:
         st.divider()
-        if st.button("🔌 Connectors", use_container_width=True):
-            _open_connectors_dialog(sidebar_client, uid)
-        if st.button("👤 Profile & Usage", use_container_width=True):
-            _open_usage_profile_dialog(sidebar_client, uid)
+        st.markdown("#### Prepared Email Drafts")
+        for d in drafts[:8]:
+            with st.container(border=True):
+                st.markdown(f"**To:** {d.get('recipient', '')} — **{d.get('subject', '')}**")
+                st.caption(f"Status: {d.get('status', 'pending')}")
+
+
+@st.dialog("Remembered Context", width="large")
+def _open_memory_dialog(client: OrbitAPIClient, uid: str) -> None:
+    st.caption("Durable preferences, projects, and facts learned across conversations.")
+    memories, err = _safe(client.list_memories, uid)
+    if err:
+        st.info("Connect the backend service to inspect saved memories.")
+        return
+    if memories:
+        for mem in memories[:25]:
+            with st.container(border=True):
+                mc1, mc2 = st.columns([5, 1])
+                mc1.write(mem["content"])
+                mc1.caption(f"Category: {mem.get('category', 'fact')}")
+                if mc2.button("Remove", key=f"dlg_mem_{mem['memory_id']}", width="stretch"):
+                    _safe(client.delete_memory, uid, mem["memory_id"])
+                    st.rerun()
+    else:
+        st.caption("Nothing saved yet. Tell ORBIT about your projects or preferences in chat.")
+
+
+@st.dialog("MCP Servers & Tools", width="large")
+def _open_mcp_dialog(client: OrbitAPIClient) -> None:
+    servers, err = _safe(client.list_mcp_servers)
+    if err or servers is None:
+        st.info("Connect the backend service to inspect registered MCP servers.")
+        return
+    for srv in servers:
+        with st.container(border=True):
+            st.markdown(f"**`{srv['name']}`** ({srv.get('transport', 'in_process')})")
+            st.caption(srv.get("description", ""))
+            tools = srv.get("allowed_tools") or []
+            if tools:
+                st.caption("Tools: " + ", ".join(f"`{t}`" for t in tools))
 
 
 @st.dialog("Connected Apps & Services", width="large")
@@ -292,7 +408,7 @@ def _open_connectors_dialog(client: OrbitAPIClient, uid: str) -> None:
                     )
 
                 b1, b2, b3 = st.columns(3)
-                if b1.button("Connect & Verify", key=f"conn_save_{cid}", type="primary", use_container_width=True):
+                if b1.button("Connect & Verify", key=f"conn_save_{cid}", type="primary", width="stretch"):
                     payload_vals = {k: v for k, v in form_vals.items() if v.strip()}
                     res, cerr = _safe(
                         client.connect_service,
@@ -313,7 +429,7 @@ def _open_connectors_dialog(client: OrbitAPIClient, uid: str) -> None:
                         else:
                             st.info("Saved configuration.")
 
-                if configured and b2.button("Test", key=f"conn_test_{cid}", use_container_width=True):
+                if configured and b2.button("Test", key=f"conn_test_{cid}", width="stretch"):
                     tres, terr = _safe(client.test_connector, cid, user_id=uid)
                     if terr:
                         st.error(terr)
@@ -322,7 +438,7 @@ def _open_connectors_dialog(client: OrbitAPIClient, uid: str) -> None:
                     elif tres:
                         st.error(tres.get("message", "Test failed."))
 
-                if configured and b3.button("Disconnect", key=f"conn_del_{cid}", use_container_width=True):
+                if configured and b3.button("Disconnect", key=f"conn_del_{cid}", width="stretch"):
                     _, derr = _safe(client.disconnect_service, cid, user_id=uid)
                     if derr:
                         st.error(derr)
@@ -346,7 +462,7 @@ def _open_usage_profile_dialog(client: OrbitAPIClient, uid: str) -> None:
         f"**Date:** `{prof.get('date', '')}`"
     )
     h1.caption("Usage telemetry is saved in PostgreSQL and persists across server reloads.")
-    if h2.button("Refresh", use_container_width=True):
+    if h2.button("Refresh", width="stretch"):
         st.rerun()
 
     k1, k2, k3, k4 = st.columns(4)
@@ -409,9 +525,127 @@ def _open_usage_profile_dialog(client: OrbitAPIClient, uid: str) -> None:
                 }
                 for e in execs
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
+
+
+def _render_sidebar(client: OrbitAPIClient) -> list[dict[str, Any]]:
+    uid = st.session_state["user_id"]
+    sidebar_client = _client(timeout_seconds=5.0)
+    threads, _ = _safe(sidebar_client.list_threads, uid)
+    connectors, _ = _safe(sidebar_client.list_connectors, uid)
+
+    with st.sidebar:
+        # Gemini header: ✦ ORBIT + search toggle
+        h_left, h_right = st.columns([4, 1])
+        h_left.markdown("### ✦ ORBIT")
+        if h_right.button("🔍", key="toggle_search_btn", help="Search conversations"):
+            st.session_state["show_chat_search"] = not st.session_state["show_chat_search"]
+            if not st.session_state["show_chat_search"]:
+                st.session_state["chat_search_query"] = ""
+
+        if st.session_state["show_chat_search"]:
+            st.session_state["chat_search_query"] = st.text_input(
+                "Search chats",
+                value=st.session_state["chat_search_query"],
+                placeholder="Filter chats...",
+                label_visibility="collapsed",
+                key="sidebar_search_input",
+            )
+
+        # Primary Gemini navigation rail
+        if st.button("📝  New chat", key="nav_new_chat", width="stretch"):
+            st.session_state["active_session_id"] = f"chat_{uuid4().hex[:8]}"
+            st.session_state["messages"] = []
+            st.session_state["pending_approval"] = None
+            st.rerun()
+
+        if st.button("▦  Library", key="nav_library", width="stretch"):
+            _open_library_dialog(client, uid)
+
+        if st.button("🕒  Scheduled", key="nav_scheduled", width="stretch"):
+            _open_tasks_dialog(sidebar_client, uid)
+
+        if st.button("🧠  Memory", key="nav_memory", width="stretch"):
+            _open_memory_dialog(sidebar_client, uid)
+
+        if st.button("🔌  Connectors", key="nav_connectors", width="stretch"):
+            _open_connectors_dialog(sidebar_client, uid)
+
+        with st.popover("⋯  More", width="stretch"):
+            if st.button("📊  Profile & Usage", key="more_usage", width="stretch"):
+                _open_usage_profile_dialog(sidebar_client, uid)
+            if st.button("🧩  MCP Servers & Tools", key="more_mcp", width="stretch"):
+                _open_mcp_dialog(sidebar_client)
+            if st.button("🗑️  Clear current chat", key="more_clear", width="stretch"):
+                st.session_state["messages"] = []
+                st.session_state["pending_approval"] = None
+                st.rerun()
+
+        st.markdown("<div class='orbit-section-label'>Notebooks</div>", unsafe_allow_html=True)
+        if st.button("＋  New notebook", key="nav_new_notebook", width="stretch"):
+            st.session_state["active_session_id"] = f"nb_{uuid4().hex[:8]}"
+            st.session_state["messages"] = []
+            st.session_state["pending_approval"] = None
+            _open_library_dialog(client, uid)
+
+        st.markdown("<div class='orbit-section-label'>All</div>", unsafe_allow_html=True)
+        query_filter = st.session_state.get("chat_search_query", "").strip().lower()
+        filtered_threads = [
+            t
+            for t in (threads or [])
+            if not query_filter
+            or query_filter in str(t.get("title") or t.get("session_id", "")).lower()
+        ]
+
+        if filtered_threads:
+            for thread in filtered_threads[:20]:
+                sid = thread["session_id"]
+                raw_title = (thread.get("title") or sid).strip()
+                title = raw_title[:26] + ("…" if len(raw_title) > 26 else "")
+                is_current = sid == st.session_state["active_session_id"]
+                c1, c2 = st.columns([5, 1])
+                if c1.button(
+                    f"{'▸ ' if is_current else ''}{title}",
+                    key=f"chat_hist_{sid}",
+                    width="stretch",
+                ):
+                    st.session_state["active_session_id"] = sid
+                    st.session_state["pending_approval"] = None
+                    _safe(client.switch_thread, uid, sid)
+                    hist, _ = _safe(client.get_thread_messages, uid, sid)
+                    if hist and isinstance(hist.get("messages"), list):
+                        st.session_state["messages"] = [
+                            {
+                                "role": "assistant"
+                                if m.get("role") == "ai"
+                                else "user",
+                                "content": m.get("content", ""),
+                                "sources": [],
+                            }
+                            for m in hist["messages"]
+                            if m.get("role") in {"human", "user", "ai", "assistant"}
+                            and str(m.get("content", "")).strip()
+                        ]
+                    st.rerun()
+                if c2.button("✕", key=f"del_chat_{sid}"):
+                    _safe(client.delete_thread, uid, sid)
+                    if is_current:
+                        st.session_state["active_session_id"] = f"chat_{uuid4().hex[:8]}"
+                        st.session_state["messages"] = []
+                    st.rerun()
+        else:
+            st.caption("Your conversations will appear here.")
+
+        st.divider()
+        p_col1, p_col2 = st.columns([4.5, 1])
+        p_col1.markdown("**ORBIT Workspace**")
+        p_col1.caption(f"Account · `{uid}`")
+        if p_col2.button("⚙", key="footer_settings_btn", help="Profile, usage & quotas"):
+            _open_usage_profile_dialog(sidebar_client, uid)
+
+    return list(connectors or [])
 
 
 def _submit_message(client: OrbitAPIClient, prompt_text: str, attachments: list[str] | None = None) -> None:
@@ -471,6 +705,7 @@ def _submit_message(client: OrbitAPIClient, prompt_text: str, attachments: list[
         else:
             st.session_state["pending_approval"] = None
 
+        answer = answer or "I finished processing your request, though no response text was produced. Please try rephrasing or switching Thinking effort."
         st.markdown(answer)
         if sources:
             with st.expander("Sources", expanded=False):
@@ -487,24 +722,28 @@ def main() -> None:
     st.set_page_config(
         page_title="ORBIT",
         page_icon="✦",
-        layout="centered",
+        layout="wide",
         initial_sidebar_state="expanded",
     )
     _init_state()
+    is_empty = not st.session_state["messages"]
+    _inject_gemini_theme(is_empty=is_empty)
+
     client = _client()
-    _render_sidebar(client)
+    connectors = _render_sidebar(client)
 
     uid = st.session_state["user_id"]
     sid = st.session_state["active_session_id"]
 
+    # Top Gemini utility bar: Thinking effort pill on left + Connectors status pill on right
     effort_labels = {
         "auto": "✦ Auto — Smart routing",
         "low": "⚡ Fast — Low effort",
         "medium": "⚖️ Balanced — Medium effort",
         "high": "🧠 Deep — High effort",
     }
-    top_col, _ = st.columns([2, 3])
-    top_col.selectbox(
+    top_left, _, top_right = st.columns([2.3, 3.6, 1.4])
+    top_left.selectbox(
         "Thinking effort",
         options=["auto", "low", "medium", "high"],
         format_func=lambda k: effort_labels.get(k, k),
@@ -512,22 +751,36 @@ def main() -> None:
         label_visibility="collapsed",
         help="Auto uses lighter, lower-cost models for quick requests and stronger models for deep analysis.",
     )
+    active_conn_count = sum(1 for c in connectors if c.get("enabled") and c.get("configured"))
+    conn_pill_label = f"🔌 {active_conn_count} Active" if active_conn_count else "🔌 Apps"
+    if top_right.button(conn_pill_label, key="top_connectors_pill", width="stretch"):
+        _open_connectors_dialog(_client(timeout_seconds=5.0), uid)
 
-    # Welcome hero when conversation is empty
-    if not st.session_state["messages"]:
-        st.markdown("### Where should we start?")
-        st.caption(
-            "Ask a question, drop PDF/TXT/MD files in the message bar below, research topics, draft articles, or plan tasks—everything routes automatically."
+    # Centered Gemini-style Homescreen when conversation is empty
+    if is_empty:
+        st.markdown(
+            """
+            <div class="orbit-hero-wrap">
+                <div class="orbit-emblem">✦</div>
+                <div class="orbit-hero-title">Hi there, let's get into it</div>
+                <div class="orbit-hero-sub">
+                    Drop PDFs, search the web, manage tasks, draft articles, or use connected apps (Gmail, Calendar, Drive, GitHub, Notion) — everything routes automatically.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-        chip_cols = st.columns(3)
-        suggestions = [
-            "Research top open-source vector databases and compare them",
-            "Create a task to follow up tomorrow and draft an email",
-            "Write a clear technical overview of Hybrid RAG architecture",
+        pill_cols = st.columns(5)
+        starters = [
+            ("💬 Chat", "What can you help me automate across my documents, web research, and tasks?"),
+            ("🔎 Research", "Research top open-source vector databases and compare them"),
+            ("📄 Docs", "Summarize the key points from my uploaded documents"),
+            ("✅ Task", "Create a task to follow up tomorrow and draft an email"),
+            ("✍️ Write", "Write a clear technical overview of Hybrid RAG architecture"),
         ]
-        for idx, suggestion in enumerate(suggestions):
-            if chip_cols[idx].button(suggestion, key=f"suggest_{idx}", use_container_width=True):
-                _submit_message(client, suggestion)
+        for idx, (label, prompt_val) in enumerate(starters):
+            if pill_cols[idx].button(label, key=f"starter_pill_{idx}", width="stretch"):
+                _submit_message(client, prompt_val)
 
     # Render conversation turns
     for msg in st.session_state["messages"]:
@@ -549,7 +802,7 @@ def main() -> None:
                 for d in pending["drafts"]:
                     st.caption(f"To: {d.get('recipient', '')} | Subject: {d.get('subject', '')}")
             b1, b2 = st.columns(2)
-            if b1.button("Approve", type="primary", use_container_width=True):
+            if b1.button("Approve", type="primary", width="stretch"):
                 resumed, err = _safe(
                     client.resume_workflow,
                     user_id=uid,
@@ -569,7 +822,7 @@ def main() -> None:
                         }
                     )
                 st.rerun()
-            if b2.button("Cancel", use_container_width=True):
+            if b2.button("Cancel", width="stretch"):
                 resumed, err = _safe(
                     client.resume_workflow,
                     user_id=uid,
@@ -590,9 +843,9 @@ def main() -> None:
                     )
                 st.rerun()
 
-    # Unified ChatGPT-style prompt composer with native drag-and-drop file attachment
+    # Unified Gemini-style pill prompt composer with native drag-and-drop file attachment
     submission = st.chat_input(
-        "Message ORBIT or attach documents (PDF, TXT, MD)...",
+        "Ask ORBIT, drop PDFs, or mention Gmail, Calendar, Drive, GitHub, Notion...",
         accept_file="multiple",
         file_type=["pdf", "txt", "md"],
     )
