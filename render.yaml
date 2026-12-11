@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: orbit-ai
+    runtime: python
+    plan: free
+    healthCheckPath: /_stcore/health
+    buildCommand: >-
+      pip install --upgrade pip &&
+      pip install --extra-index-url https://download.pytorch.org/whl/cpu torch &&
+      pip install -r requirements.txt
+    startCommand: python scripts/start_render.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ORBIT_ENV
+        value: production
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ORBIT_LLM_PROVIDER
+        value: groq
+      - key: ORBIT_DEFAULT_MODEL
+        value: openai/gpt-oss-120b
+      - key: ORBIT_FALLBACK_MODEL
+        value: openai/gpt-oss-20b
+      - key: ORBIT_PLANNER_MODEL
+        value: openai/gpt-oss-20b
+      - key: ORBIT_PLANNER_FALLBACK_MODEL
+        value: openai/gpt-oss-120b

@@ -42,13 +42,21 @@ Originally transformed from standalone AI engineering course scripts (preserved 
 ### 1. Environment Setup
 Copy `.env.example` to `.env` and fill in your keys (`GROQ_API_KEY`, `TAVILY_API_KEY`, `DATABASE_URL`, optional `HF_TOKEN`). Never commit `.env`.
 
-### 2. Single-Command Local Launch or Streamlit Cloud Deployment
-Deploy directly on Streamlit Community Cloud using **Main file path:** `app.py` (with `GROQ_API_KEY`, optional `TAVILY_API_KEY`, `HF_TOKEN`, and cloud `DATABASE_URL` in Streamlit Secrets; falls back cleanly to in-memory state if `DATABASE_URL` is omitted), or run locally in one command:
+### 2. Deploy on Render (Recommended — Full Backend + Frontend)
+This repo includes [`render.yaml`](render.yaml), [`Dockerfile`](Dockerfile), and [`scripts/start_render.py`](scripts/start_render.py) to run FastAPI (`127.0.0.1:8000`) and Streamlit (`0.0.0.0:$PORT`) together cleanly:
+- **Option A — Render Blueprint:** Create a **New → Blueprint** on Render pointing to this GitHub repository (`render.yaml` auto-configures CPU-only PyTorch, `Python 3.12.8`, and `/_stcore/health`).
+- **Option B — Manual Render Web Service:**
+  - **Build Command:** `pip install --upgrade pip && pip install --extra-index-url https://download.pytorch.org/whl/cpu torch && pip install -r requirements.txt`
+  - **Start Command:** `python scripts/start_render.py`
+  - **Health Check Path:** `/_stcore/health`
+- Add `GROQ_API_KEY`, optional `TAVILY_API_KEY`, `HF_TOKEN`, and optional cloud `DATABASE_URL` in Render **Environment Variables** (falls back to in-memory persistence if `DATABASE_URL` is omitted).
+
+### 3. Single-Command Local Launch
 ```powershell
 C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m streamlit run app.py
 ```
 
-### 3. Split Backend + Frontend Local Run (Optional)
+### 4. Split Backend + Frontend Local Run (Optional)
 Run FastAPI directly (`http://127.0.0.1:8000/docs`):
 ```powershell
 C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m uvicorn backend.main:app --reload
