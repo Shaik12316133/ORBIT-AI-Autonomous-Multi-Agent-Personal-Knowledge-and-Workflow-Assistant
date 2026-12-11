@@ -25,13 +25,19 @@ Originally transformed from standalone AI engineering course scripts (preserved 
 ### 1. Environment Setup
 Copy `.env.example` to `.env` and fill in your keys (`GROQ_API_KEY`, `TAVILY_API_KEY`, `DATABASE_URL`, optional `HF_TOKEN`). Never commit `.env`.
 
-### 2. Run the FastAPI Backend
+### 2. Single-Command Local Launch or Streamlit Cloud Deployment
+Deploy directly on Streamlit Community Cloud using **Main file path:** `app.py` (with `GROQ_API_KEY`, optional `TAVILY_API_KEY`, `HF_TOKEN`, and cloud `DATABASE_URL` in Streamlit Secrets; falls back cleanly to in-memory state if `DATABASE_URL` is omitted), or run locally in one command:
+```powershell
+C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m streamlit run app.py
+```
+
+### 3. Split Backend + Frontend Local Run (Optional)
+Run FastAPI directly (`http://127.0.0.1:8000/docs`):
 ```powershell
 C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m uvicorn backend.main:app --reload
 ```
-API docs will be live at `http://127.0.0.1:8000/docs`.
 
-### 3. Run the Streamlit Workspace UI
+And Streamlit separately:
 ```powershell
 C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m streamlit run frontend/streamlit_app.py
 ```

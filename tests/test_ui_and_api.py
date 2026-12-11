@@ -137,3 +137,20 @@ def test_streamlit_app_renders_cleanly_with_apptest() -> None:
     at.chat_input[0].set_value("Hello ORBIT").run()
     assert not at.exception
     assert len(at.selectbox) == 1
+
+
+def test_root_app_entrypoint_boots_embedded_backend_and_ui() -> None:
+    """Verify root app.py starts FastAPI in background and launches Streamlit UI cleanly."""
+    import httpx
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=45)
+    at.run()
+    assert not at.exception
+    api_url = at.session_state["api_base_url"]
+    assert api_url.startswith("http://127.0.0.1:")
+    health = httpx.get(f"{api_url}/health", timeout=5.0)
+    assert health.status_code == 200
+    assert health.json()["app_name"] == "ORBIT AI"
+    rendered_markdown = "\n".join(m.value for m in at.markdown)
+    assert "ORBIT" in rendered_markdown
