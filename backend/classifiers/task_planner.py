@@ -149,7 +149,12 @@ class StructuredTaskPlanner:
             draft, _, _ = self._llm_factory.invoke_structured_with_fallback(
                 _PlannerLLMDraft,
                 [SystemMessage(content=system_prompt), HumanMessage(content=cleaned)],
-                config=LLMConfig(model=model_name, temperature=0.1, max_tokens=512),
+                config=LLMConfig(
+                    model=model_name,
+                    temperature=0.1,
+                    max_tokens=512,
+                    reasoning_effort="low",
+                ),
                 fallback_model=fb_model,
             )
         except Exception as exc:

@@ -38,9 +38,12 @@ _RETRY_AFTER_RE = re.compile(r"try again in\s+(\d+(?:\.\d+)?)s\b", re.IGNORECASE
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 
 
+_THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
 def _extract_json_object(raw_text: str) -> dict[str, Any]:
     """Extract and parse the first JSON object from model text."""
-    text = raw_text.strip()
+    text = _THINK_TAG_RE.sub("", raw_text).strip()
     fenced = _JSON_FENCE_RE.search(text)
     if fenced:
         text = fenced.group(1)
@@ -80,6 +83,10 @@ class LLMConfig(BaseModel):
     timeout_seconds: float | None = Field(default=None, gt=0.0)
     max_retries: int | None = Field(default=None, ge=0, le=5)
     streaming: bool = False
+    reasoning_effort: str | None = Field(
+        default=None,
+        description="Optional reasoning effort override for reasoning models (e.g. 'low', 'medium', 'high').",
+    )
 
 
 def _build_groq_chat_model(config: LLMConfig, settings: Settings) -> BaseChatModel:
@@ -110,12 +117,17 @@ def _build_groq_chat_model(config: LLMConfig, settings: Settings) -> BaseChatMod
     )
 
     logger.debug(
-        "Creating ChatGroq model=%s temperature=%s max_tokens=%s streaming=%s",
+        "Creating ChatGroq model=%s temperature=%s max_tokens=%s reasoning=%s streaming=%s",
         model_name,
         temperature,
         max_tokens,
+        config.reasoning_effort,
         config.streaming,
     )
+
+    groq_kwargs: dict[str, Any] = {}
+    if "gpt-oss" in model_name.lower():
+        groq_kwargs["reasoning_effort"] = config.reasoning_effort or "low"
 
     return ChatGroq(
         model=model_name,
@@ -125,6 +137,7 @@ def _build_groq_chat_model(config: LLMConfig, settings: Settings) -> BaseChatMod
         max_retries=max_retries,
         streaming=config.streaming,
         api_key=settings.groq_api_key,
+        **groq_kwargs,
     )
 
 
@@ -316,6 +329,15 @@ class LLMFactory:
             for attempt in range(2):
                 try:
                     ai_msg = llm.invoke(list(messages))
+                    text_out = (
+                        ai_msg.content
+                        if isinstance(ai_msg.content, str)
+                        else str(ai_msg.content)
+                    )
+                    if not text_out.strip():
+                        raise ValueError(
+                            f"Model '{model_name}' returned empty content (finish_reason={ai_msg.response_metadata.get('finish_reason')})."
+                        )
                     return ai_msg, model_name, is_fb
                 except Exception as exc:
                     last_exc = exc

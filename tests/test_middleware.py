@@ -229,14 +229,16 @@ def test_effort_model_router_balances_cost_and_capability() -> None:
         assert prof.request_token_budget >= 4000
         assert 2 <= prof.max_iterations <= 5
 
-    # Conversational queries use tight token cap & economical model
+    # Conversational queries use tight token cap & economical model with low reasoning overhead
     chat_prof = select_model_for_effort("auto", prompt="hi there", intent="chat", settings=cfg)
     assert chat_prof.model == cfg.orbit_fallback_model
-    assert chat_prof.max_tokens == 512
+    assert chat_prof.max_tokens == 768
+    assert chat_prof.groq_reasoning_effort == "low"
 
     fast = select_model_for_effort("low", prompt="hi", settings=cfg)
     assert fast.model == cfg.orbit_fallback_model
-    assert fast.max_tokens <= 640
+    assert fast.max_tokens <= 768
+    assert fast.groq_reasoning_effort == "low"
 
     bal = select_model_for_effort("medium", prompt="Summarize Drive Details", settings=cfg)
     assert bal.model == cfg.orbit_fallback_model
@@ -335,3 +337,8 @@ def test_intent_greeting_fast_path_skips_llm() -> None:
     assert res.intent == "chat"
     assert res.used_fallback is False
     assert res.confidence >= 0.9
+
+    from backend.core.llm_factory import _extract_json_object
+
+    parsed = _extract_json_object('<think>deciding intent...</think>{"intent": "chat", "topic": "general"}')
+    assert parsed["intent"] == "chat"

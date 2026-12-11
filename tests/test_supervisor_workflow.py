@@ -372,6 +372,7 @@ def test_graph_parallel_send_approval_interrupt_and_error_recovery(tmp_path: Pat
     for query in (
         "analyze my CV and tell me what skills i am missing out to apply for the AI Engineer role",
         "i have already attached the CV",
+        "how is RAG implemented in this",
     ):
         state_in = _base_state(user_id="cv_route_user", user_input=query)
         planned = cv_wf._classify_and_plan_node(state_in)

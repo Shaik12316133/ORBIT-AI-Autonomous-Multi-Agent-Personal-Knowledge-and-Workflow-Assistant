@@ -55,7 +55,7 @@ QUERY_TYPE_BUDGETS: dict[str, QueryTypeBudget] = {
     "chat": QueryTypeBudget(
         intent="chat",
         auto_tier="economical",
-        max_output_tokens=512,
+        max_output_tokens=768,
         request_token_budget=4000,
         max_iterations=2,
         read_max_chars=2400,
@@ -66,7 +66,7 @@ QUERY_TYPE_BUDGETS: dict[str, QueryTypeBudget] = {
     "memory_recall": QueryTypeBudget(
         intent="memory_recall",
         auto_tier="economical",
-        max_output_tokens=512,
+        max_output_tokens=768,
         request_token_budget=4000,
         max_iterations=2,
         read_max_chars=2400,
@@ -136,6 +136,7 @@ class EffortProfile(BaseModel):
     """Resolved model and per-turn token/retrieval budget for query type + thinking effort."""
 
     effort: ReasoningEffort
+    groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
     intent: str
     model: str
     fallback_model: str
@@ -177,10 +178,11 @@ def select_model_for_effort(
     if normalized_effort == "low":
         return EffortProfile(
             effort="low",
+            groq_reasoning_effort="low",
             intent=base.intent,
             model=economical_model,
             fallback_model=strong_model,
-            max_tokens=min(base.max_output_tokens, 640),
+            max_tokens=max(768, min(base.max_output_tokens, 768)),
             request_token_budget=min(base.request_token_budget, 5000),
             max_iterations=min(base.max_iterations, 3),
             read_max_chars=min(base.read_max_chars, 2200),
@@ -193,10 +195,11 @@ def select_model_for_effort(
     if normalized_effort == "medium":
         return EffortProfile(
             effort="medium",
+            groq_reasoning_effort="low",
             intent=base.intent,
             model=economical_model,
             fallback_model=strong_model,
-            max_tokens=base.max_output_tokens,
+            max_tokens=max(768, base.max_output_tokens),
             request_token_budget=base.request_token_budget,
             max_iterations=base.max_iterations,
             read_max_chars=base.read_max_chars,
@@ -209,6 +212,7 @@ def select_model_for_effort(
     if normalized_effort == "high":
         return EffortProfile(
             effort="high",
+            groq_reasoning_effort="medium",
             intent=base.intent,
             model=strong_model,
             fallback_model=economical_model,
@@ -230,6 +234,7 @@ def select_model_for_effort(
     if base.auto_tier == "strong" or has_complex_cue or word_count >= 35:
         return EffortProfile(
             effort="auto",
+            groq_reasoning_effort="medium",
             intent=base.intent,
             model=strong_model,
             fallback_model=economical_model,
@@ -245,6 +250,7 @@ def select_model_for_effort(
 
     return EffortProfile(
         effort="auto",
+        groq_reasoning_effort="low",
         intent=base.intent,
         model=economical_model,
         fallback_model=strong_model,

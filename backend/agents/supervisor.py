@@ -159,7 +159,8 @@ class SupervisorAgent:
                 config=LLMConfig(
                     model=self._settings.orbit_planner_model or self._settings.orbit_default_model,
                     temperature=0.0,
-                    max_tokens=256,
+                    max_tokens=384,
+                    reasoning_effort="low",
                 ),
                 fallback_model=self._settings.orbit_fallback_model,
             )

@@ -146,7 +146,10 @@ class BaseSpecialistAgent(ABC):
         )
         effective_max_tokens = min(
             self.default_max_tokens,
-            int(req_ctx.get("preferred_max_tokens") or effort_profile.max_tokens),
+            max(768, int(req_ctx.get("preferred_max_tokens") or effort_profile.max_tokens)),
+        )
+        effective_reasoning = str(
+            req_ctx.get("preferred_reasoning_effort") or effort_profile.groq_reasoning_effort
         )
         effective_iterations = int(
             req_ctx.get("preferred_max_iterations")
@@ -172,6 +175,7 @@ class BaseSpecialistAgent(ABC):
                             model=candidate_model,
                             temperature=self.default_temperature,
                             max_tokens=effective_max_tokens,
+                            reasoning_effort=effective_reasoning,
                         )
                     )
                     compiled = create_agent(
@@ -273,7 +277,8 @@ class BaseSpecialistAgent(ABC):
                     config=LLMConfig(
                         model=self._settings.orbit_fallback_model or primary_model,
                         temperature=0.0,
-                        max_tokens=384,
+                        max_tokens=512,
+                        reasoning_effort="low",
                     ),
                     fallback_model=primary_model,
                 )
@@ -299,9 +304,14 @@ class BaseSpecialistAgent(ABC):
             result = AgentResult(
                 agent_name=self.name,
                 status="completed",
-                summary=final_ai_text or "Completed without final text.",
+                summary=final_ai_text
+                or (
+                    f"Completed tool lookup:\n\n{tool_snips[:900]}"
+                    if tool_snips and tool_snips != "(none)"
+                    else "Completed."
+                ),
                 findings=[],
-                sources=[],
+                sources=self._extract_sources(messages_out, final_ai_text),
                 requires_approval=False,
                 next_action=None,
                 tool_executions=exec_records,

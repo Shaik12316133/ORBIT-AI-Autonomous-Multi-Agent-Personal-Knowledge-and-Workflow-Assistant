@@ -176,7 +176,12 @@ class IntentAndTopicClassifier:
             out, _, _ = self._llm_factory.invoke_structured_with_fallback(
                 _LLMClassificationOutput,
                 [system_msg, human_msg],
-                config=LLMConfig(model=model_name, temperature=0.0, max_tokens=128),
+                config=LLMConfig(
+                    model=model_name,
+                    temperature=0.0,
+                    max_tokens=384,
+                    reasoning_effort="low",
+                ),
                 fallback_model=fb_model,
             )
             return out

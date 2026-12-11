@@ -201,10 +201,19 @@ class OrbitMultiAgentWorkflow:
             "uploaded",
             "my file",
             "the file",
+            "this file",
             "my document",
             "the document",
+            "this document",
+            "this doc",
             "my pdf",
             "the pdf",
+            "this pdf",
+            "in this",
+            "in it",
+            "from this",
+            "about this",
+            "portfolio",
             "drive details",
         )
         mentions_uploaded_name = any(
@@ -592,7 +601,8 @@ class OrbitMultiAgentWorkflow:
                 if chosen_model == self._settings.orbit_fallback_model
                 else self._settings.orbit_fallback_model
             )
-            max_toks = min(1024, int(state.get("selected_max_tokens") or 512))
+            max_toks = max(768, min(1536, int(state.get("selected_max_tokens") or 768)))
+            groq_reasoning = "medium" if state.get("reasoning_effort") == "high" else "low"
             t0 = time.perf_counter()
             try:
                 ai_msg, used_model, fb_used = self._llm_factory.invoke_with_fallback(
@@ -609,6 +619,7 @@ class OrbitMultiAgentWorkflow:
                         model=chosen_model,
                         temperature=0.3,
                         max_tokens=max_toks,
+                        reasoning_effort=groq_reasoning,
                     ),
                     fallback_model=fb_model,
                 )
@@ -625,7 +636,12 @@ class OrbitMultiAgentWorkflow:
                     ai_msg.content
                     if isinstance(ai_msg.content, str)
                     else str(ai_msg.content)
-                )
+                ).strip()
+                if not final_text:
+                    final_text = (
+                        "I couldn't produce a complete response within that token budget. "
+                        "Please try asking again or switch Thinking effort to Balanced/Auto."
+                    )
                 status = "completed"
             except Exception as exc:
                 final_text = f"Unable to generate response: {exc}"
@@ -669,6 +685,8 @@ class OrbitMultiAgentWorkflow:
                 final_text = summary_text
                 if findings_block and findings_block not in final_text:
                     final_text = f"{final_text}\n\n{findings_block}"
+            if not str(final_text).strip():
+                final_text = "I completed the task, though no detailed text was returned. Please ask a follow-up question if you'd like more detail."
             return {
                 "status": "completed",
                 "validation_summary": f"Validated single-agent output from {only.get('agent_name')}.",

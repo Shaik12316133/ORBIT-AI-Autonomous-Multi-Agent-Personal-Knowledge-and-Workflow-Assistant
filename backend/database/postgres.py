@@ -148,15 +148,26 @@ class PostgresDatabaseManager:
         self._pgvector_initialized = False
 
     def get_pool(self) -> ConnectionPool:
-        """Lazily open and return the PostgreSQL ConnectionPool."""
+        """Lazily open and return the PostgreSQL ConnectionPool with Neon idle SSL recovery."""
         with self._lock:
             if self._pool is None:
                 self._pool = ConnectionPool(
                     conninfo=self._dsn,
                     min_size=self._settings.orbit_pg_pool_min_size,
                     max_size=self._settings.orbit_pg_pool_max_size,
+                    max_idle=180.0,
+                    max_lifetime=900.0,
+                    reconnect_timeout=10.0,
+                    check=ConnectionPool.check_connection,
                     open=True,
-                    kwargs={"autocommit": True, "prepare_threshold": 0},
+                    kwargs={
+                        "autocommit": True,
+                        "prepare_threshold": 0,
+                        "keepalives": 1,
+                        "keepalives_idle": 30,
+                        "keepalives_interval": 10,
+                        "keepalives_count": 3,
+                    },
                 )
             return self._pool
 
