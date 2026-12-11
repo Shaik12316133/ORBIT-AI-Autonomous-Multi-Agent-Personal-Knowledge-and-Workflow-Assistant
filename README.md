@@ -53,32 +53,6 @@ This repo includes [`render.yaml`](render.yaml), [`Dockerfile`](Dockerfile), and
   - **Health Check Path:** `/_stcore/health`
 - Add `GROQ_API_KEY`, optional `TAVILY_API_KEY`, `HF_TOKEN`, and cloud `DATABASE_URL` (e.g., Neon PostgreSQL with `pgvector`) in Render **Environment Variables** (falls back to in-memory persistence if `DATABASE_URL` is omitted).
 
-### 3. Single-Command Local Launch or Streamlit Cloud Deployment
-Deploy directly on Streamlit Community Cloud using **Main file path:** `app.py` (using [requirements.txt](requirements.txt) and your Neon `DATABASE_URL` in Secrets), or run locally in one command:
-```powershell
-C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m streamlit run app.py
-```
-
-### 4. Split Backend + Frontend Local Run (Optional)
-Run FastAPI directly (`http://127.0.0.1:8000/docs`):
-```powershell
-C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m uvicorn backend.main:app --reload
-```
-
-And Streamlit separately:
-```powershell
-C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m streamlit run frontend/streamlit_app.py
-```
-
-### 5. Run Tests & Evaluation Benchmark
-```powershell
-# Phase 12 evaluation benchmark (35 cases)
-C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe scripts/run_evaluation.py
-
-# Test suites
-C:\Users\babas\.virtualenvs\AI_Engineering-o_SsKqzP\Scripts\python.exe -m pytest tests/test_connectors.py tests/test_mcp.py tests/test_ui_and_api.py tests/test_middleware.py -v
-```
-
 ---
 
 ## Documentation
